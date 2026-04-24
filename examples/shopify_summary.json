@@ -1,0 +1,52 @@
+{
+  "ad_count": 560,
+  "unique_pages": 158,
+  "active_count": 191,
+  "inactive_count": 369,
+  "date_range": {
+    "earliest": "2021-10-25T07:00:00+00:00",
+    "latest": "2026-04-18T07:00:00+00:00"
+  },
+  "platform_counts": {
+    "INSTAGRAM": 547,
+    "FACEBOOK": 527,
+    "MESSENGER": 436,
+    "AUDIENCE_NETWORK": 342,
+    "THREADS": 236,
+    "WHATSAPP": 5
+  },
+  "display_format_counts": {
+    "VIDEO": 217,
+    "DCO": 208,
+    "IMAGE": 104,
+    "CAROUSEL": 21,
+    "UNKNOWN": 8,
+    "MULTI_IMAGES": 2
+  },
+  "cta_top_10": {
+    "LEARN_MORE": 307,
+    "SIGN_UP": 129,
+    "NONE": 25,
+    "BOOK_TRAVEL": 21,
+    "SHOP_NOW": 16,
+    "DOWNLOAD": 12,
+    "VIEW_INSTAGRAM_PROFILE": 10,
+    "APPLY_NOW": 8,
+    "NO_BUTTON": 7,
+    "INSTAGRAM_MESSAGE": 5
+  },
+  "ai_generated_media": {
+    "count": 0,
+    "ratio": 0.0
+  },
+  "variant_density": {
+    "mean": 3.664285714285714,
+    "max": 43,
+    "ads_with_variants": 327
+  },
+  "days_active": {
+    "mean": 126.76071428571429,
+    "median": 66.0,
+    "max": 1641
+  }
+}
