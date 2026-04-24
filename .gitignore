@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+venv2/
+env/
+.venv/
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Test + coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Tool artifacts
+/raw_*.json
+/normalized_*.csv
