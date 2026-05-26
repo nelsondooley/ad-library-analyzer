@@ -35,7 +35,7 @@ def chart_timeline(df: pd.DataFrame) -> go.Figure:
     df = df.copy()
     df["start_date"] = pd.to_datetime(df["start_date"], errors="coerce", utc=True)
     df = df.dropna(subset=["start_date"])
-    df["year_month"] = df["start_date"].dt.to_period("M").dt.to_timestamp()
+    df["year_month"] = df["start_date"].dt.tz_localize(None).dt.to_period("M").dt.to_timestamp()
 
     grouped = df.groupby(["year_month", "is_active"]).size().unstack(fill_value=0)
     grouped.columns = ["Inactive", "Active"] if list(grouped.columns) == [False, True] else grouped.columns

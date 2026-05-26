@@ -37,6 +37,28 @@ def _body_text(snapshot: dict) -> str:
     return ""
 
 
+def _resolve_display_format(item: dict, snap: dict) -> str | None:
+    """Infer a usable display_format when Meta's own field is missing.
+
+    Meta leaves `displayFormat` null on two distinct kinds of records:
+      * Dynamic catalog templates — body contains feed placeholders like
+        `{{product.brand}}` and no static creative is attached. Render-time DCO.
+      * Gated records — `gatedType` is LOGGED_OUT (or TAKEN_DOWN / ACCOUNT_DISABLED
+        on pages that have since been removed). Meta hides the creative for
+        unauthenticated viewers, so the scrape sees metadata only.
+    """
+    fmt = snap.get("displayFormat")
+    if fmt:
+        return fmt
+    body = _body_text(snap)
+    if "{{" in body and "}}" in body:
+        return "DCO"
+    gated = item.get("gatedType")
+    if gated and gated != "ELIGIBLE":
+        return "GATED"
+    return None
+
+
 def normalize_one(item: dict) -> dict:
     snap = item.get("snapshot") or {}
     start = item.get("startDate")
@@ -59,7 +81,7 @@ def normalize_one(item: dict) -> dict:
         "variant_count": item.get("collationCount") or 1,
         "platforms": "|".join(item.get("publisherPlatform") or []),
         "platform_count": len(item.get("publisherPlatform") or []),
-        "display_format": snap.get("displayFormat"),
+        "display_format": _resolve_display_format(item, snap),
         "cta_type": snap.get("ctaType"),
         "cta_text": snap.get("ctaText"),
         "body_text": _body_text(snap),

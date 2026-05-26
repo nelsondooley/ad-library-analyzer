@@ -29,3 +29,6 @@ htmlcov/
 # Tool artifacts
 /raw_*.json
 /normalized_*.csv
+
+# Local-only example pulls (regulated-category caveat data, oversized keyword dumps)
+/examples_hims/

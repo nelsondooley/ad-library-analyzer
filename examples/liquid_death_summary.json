@@ -1,0 +1,48 @@
+{
+  "ad_count": 1000,
+  "unique_pages": 1,
+  "active_count": 126,
+  "inactive_count": 874,
+  "date_range": {
+    "earliest": "2019-07-08T07:00:00+00:00",
+    "latest": "2026-05-22T07:00:00+00:00"
+  },
+  "platform_counts": {
+    "INSTAGRAM": 839,
+    "FACEBOOK": 764,
+    "MESSENGER": 62,
+    "THREADS": 41,
+    "AUDIENCE_NETWORK": 25
+  },
+  "display_format_counts": {
+    "IMAGE": 467,
+    "VIDEO": 324,
+    "DCO": 130,
+    "CAROUSEL": 62,
+    "DPA": 10,
+    "GATED": 7
+  },
+  "cta_top_10": {
+    "SHOP_NOW": 779,
+    "LEARN_MORE": 119,
+    "GET_OFFER": 80,
+    "SIGN_UP": 12,
+    "NONE": 7,
+    "VIEW_INSTAGRAM_PROFILE": 2,
+    "APPLY_NOW": 1
+  },
+  "ai_generated_media": {
+    "count": 0,
+    "ratio": 0.0
+  },
+  "variant_density": {
+    "mean": 29.34,
+    "max": 113,
+    "ads_with_variants": 794
+  },
+  "days_active": {
+    "mean": 11.827,
+    "median": 6.0,
+    "max": 119
+  }
+}

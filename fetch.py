@@ -21,12 +21,18 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import requests
 
 APIFY_ACTOR = "apify~facebook-ads-scraper"
 DEFAULT_MAX_RUN_SECS = 600  # 10 min; actor bills per-event, not per-time
+DEFAULT_POLL_INTERVAL = 5
+
+# Apify run status enum: READY, RUNNING, SUCCEEDED, FAILED, TIMING-OUT,
+# TIMED-OUT, ABORTING, ABORTED.
+TERMINAL_STATUSES = {"SUCCEEDED", "FAILED", "TIMED-OUT", "ABORTED"}
 
 
 def _ads_library_url(query: str, country: str, active_status: str) -> str:
@@ -43,46 +49,132 @@ def _ads_library_url(query: str, country: str, active_status: str) -> str:
 
 
 def _page_ads_url(page_url: str, country: str, active_status: str) -> str:
-    """Translate a Facebook page URL into an Ad Library URL for that page."""
-    from urllib.parse import urlencode, urlparse
-    slug = urlparse(page_url).path.strip("/").split("/")[0]
-    params = {
-        "active_status": active_status,
-        "ad_type": "all",
-        "country": country,
-        "view_all_page_id": slug,  # Apify handles slug lookup
-    }
-    return f"https://www.facebook.com/ads/library/?{urlencode(params)}"
+    """Return the Facebook page URL untouched.
+
+    The actor accepts a page URL directly and handles the slug→numeric pageId
+    lookup internally. We don't try to construct an Ad Library URL ourselves
+    because `view_all_page_id` requires a numeric ID, and resolving that from
+    a slug without authenticated FB access is fragile.
+
+    `country` and `active_status` are passed via the payload instead.
+    """
+    return page_url
+
+
+def _dataset_item_count(token: str, dataset_id: str) -> int | None:
+    r = requests.get(
+        f"https://api.apify.com/v2/datasets/{dataset_id}",
+        params={"token": token},
+        timeout=30,
+    )
+    if r.status_code != 200:
+        return None
+    return r.json().get("data", {}).get("cleanItemCount")
+
+
+def _fetch_dataset_items(token: str, dataset_id: str) -> list[dict]:
+    r = requests.get(
+        f"https://api.apify.com/v2/datasets/{dataset_id}/items",
+        params={"token": token, "format": "json", "clean": "true"},
+        timeout=120,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
+def _abort_run(token: str, run_id: str) -> None:
+    """Best-effort abort. Apify keeps billing the run until the actor stops,
+    so the polling-deadline and KeyboardInterrupt paths MUST call this.
+    """
+    try:
+        requests.post(
+            f"https://api.apify.com/v2/actor-runs/{run_id}/abort",
+            params={"token": token},
+            timeout=30,
+        )
+        print(f"  Aborted run {run_id}", file=sys.stderr)
+    except Exception as e:
+        print(f"  Abort failed for run {run_id}: {e}", file=sys.stderr)
 
 
 def fetch(
     start_url: str,
     token: str,
     count: int | None = None,
+    active_status: str = "all",
     max_run_secs: int = DEFAULT_MAX_RUN_SECS,
     memory_mb: int = 256,
+    poll_interval: int = DEFAULT_POLL_INTERVAL,
 ) -> list[dict]:
+    """Run the actor asynchronously, poll for status, then pull the dataset.
+
+    Recovers partial data on any non-SUCCEEDED terminal status — heavy
+    advertisers can hit the actor-run timeout but still produce useful data.
+    """
     payload: dict = {"startUrls": [{"url": start_url}]}
     if count is not None:
-        payload["count"] = count
+        payload["resultsLimit"] = count
+    if active_status and active_status != "all":
+        payload["activeStatus"] = active_status
 
-    endpoint = f"https://api.apify.com/v2/acts/{APIFY_ACTOR}/run-sync-get-dataset-items"
+    start_endpoint = f"https://api.apify.com/v2/acts/{APIFY_ACTOR}/runs"
     r = requests.post(
-        endpoint,
+        start_endpoint,
         params={"token": token, "timeout": max_run_secs, "memory": memory_mb},
         json=payload,
-        timeout=max_run_secs + 30,
+        timeout=60,
     )
-
     if r.status_code not in (200, 201):
-        # Try to recover partial data even on timeout
         try:
             err = r.json().get("error", {})
         except Exception:
             err = {"message": r.text[:500]}
-        raise RuntimeError(f"Apify call failed ({r.status_code}): {err}")
+        raise RuntimeError(f"Apify start failed ({r.status_code}): {err}")
 
-    return r.json()
+    run = r.json()["data"]
+    run_id = run["id"]
+    dataset_id = run["defaultDatasetId"]
+    print(f"Started run {run_id} (dataset {dataset_id})")
+
+    status_endpoint = f"https://api.apify.com/v2/actor-runs/{run_id}"
+    deadline = time.time() + max_run_secs + 60
+    status = "READY"
+    last_count = -1
+    try:
+        while time.time() < deadline:
+            time.sleep(poll_interval)
+            s = requests.get(status_endpoint, params={"token": token}, timeout=30)
+            if s.status_code != 200:
+                print(f"  status check returned {s.status_code}, retrying", file=sys.stderr)
+                continue
+            status = s.json()["data"]["status"]
+            item_count = _dataset_item_count(token, dataset_id)
+            if item_count is not None and item_count != last_count:
+                print(f"  [{status}] items collected: {item_count}")
+                last_count = item_count
+            elif status != "RUNNING":
+                print(f"  [{status}]")
+            if status in TERMINAL_STATUSES:
+                break
+        else:
+            print(
+                f"  Polling deadline ({max_run_secs + 60}s) hit; last status={status}. "
+                "Aborting run to stop billing.",
+                file=sys.stderr,
+            )
+            _abort_run(token, run_id)
+    except KeyboardInterrupt:
+        print("\n  Interrupted — aborting run to stop billing.", file=sys.stderr)
+        _abort_run(token, run_id)
+        raise
+
+    items = _fetch_dataset_items(token, dataset_id)
+    if status != "SUCCEEDED":
+        print(
+            f"WARNING: run ended in status={status}; recovered {len(items)} items.",
+            file=sys.stderr,
+        )
+    return items
 
 
 def main() -> int:
@@ -132,6 +224,7 @@ def main() -> int:
             start_url=start_url,
             token=args.token,
             count=args.count,
+            active_status=args.active_status,
             max_run_secs=args.max_run_secs,
         )
     except RuntimeError as exc:

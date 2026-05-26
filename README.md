@@ -41,6 +41,34 @@ Cross-platform dominance: almost every ad runs on both Facebook and Instagram, w
 
 LEARN_MORE dwarfs everything else — a consumer-commerce tell. SIGN_UP second suggests merchant acquisition pushes alongside consumer-facing storefront ads.
 
+## Sample output — Liquid Death
+
+A 1,000-ad pull of Liquid Death's Meta history tells a very different commerce story than Shopify. Same pipeline, same four charts.
+
+### Ad launches by month
+
+![Liquid Death timeline](docs/images/liquid_death_timeline.png)
+
+Three distinct eras. A 2020 paid-social blitz (peak month: 233 launches in Sept 2020), a near-total quiet period 2022–2025 (the brand-and-PR years), and a fresh return in 2026 with 100+ new launches still active. If you didn't know they pulled back from Meta for three years, the timeline tells you in one glance.
+
+### Creative format mix
+
+![Liquid Death format mix](docs/images/liquid_death_format_mix.png)
+
+IMAGE-dominant (46.7%) with VIDEO secondary (32.4%) — the inverse of most commerce advertisers, who lead with video. Brand-led DTC where the can itself is the creative anchor doesn't need to lean on motion.
+
+### Platform reach
+
+![Liquid Death platforms](docs/images/liquid_death_platforms.png)
+
+Instagram-leaning (839) over Facebook (764) — most brands tie those. Messenger and Audience Network barely register (62, 25). They're paying for brand-context placements, not cheap reach.
+
+### Top CTAs
+
+![Liquid Death CTAs](docs/images/liquid_death_cta_types.png)
+
+SHOP_NOW dwarfs everything at 78% of ads. The cleanest direct-commerce funnel signal you'll see in this README. GET_OFFER (8%) marks the periodic promo pushes.
+
 ## Quick start
 
 ```bash
@@ -65,13 +93,43 @@ python analyze.py normalized.csv
 python viz.py normalized.csv --out charts/
 ```
 
-Skip step 1 to use the bundled 560-ad Shopify sample:
+Skip step 1 to use either bundled sample (560-ad Shopify or 1,000-ad Liquid Death):
 
 ```bash
+# Shopify
 python normalize.py examples/shopify_raw.json --out shopify.csv
 python analyze.py shopify.csv
-python viz.py shopify.csv --out charts/
+python viz.py shopify.csv --out charts/shopify/
+
+# Liquid Death
+python normalize.py examples/liquid_death_raw.json --out liquid_death.csv
+python analyze.py liquid_death.csv
+python viz.py liquid_death.csv --out charts/liquid_death/
 ```
+
+### Pulling one specific advertiser
+
+`--query` is a keyword search and will pick up anyone mentioning the term in their copy (a "Hims" search pulls in Hers, telehealth competitors, drama channels, lawyers, etc.). For a clean single-advertiser pull, two steps:
+
+```bash
+# 1. Discovery — small keyword scrape to find the brand's numeric page ID
+python fetch.py --query "Liquid Death" --count 50 --out /tmp/discovery.json
+python -c "import json,collections; \
+  items=json.load(open('/tmp/discovery.json')); \
+  c=collections.Counter((it['pageId'], it['pageName']) for it in items); \
+  print('\n'.join(f'{n}  {pid}  {name}' for (pid,name),n in c.most_common(10)))"
+
+# 2. Real pull — use the numeric page ID via view_all_page_id
+python fetch.py \
+  --start-url "https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=US&view_all_page_id=<NUMERIC_ID>" \
+  --count 1000 --out raw.json
+```
+
+Note: passing a slug-only Facebook page URL via `--page-url facebook.com/<slug>` will not currently resolve to the right Ad Library view — the actor returns just one ad. Use the discovery → numeric-ID flow above.
+
+### A note on regulated categories
+
+The Apify actor runs unauthenticated. For regulated categories (telehealth, GLP-1, prescription drugs, alcohol in some jurisdictions) Meta gates the actual creative behind a login — the Ad Library returns metadata (dates, platforms, variant counts, page categories, body text) but not `displayFormat`, `ctaType`, image/video URLs, or link destinations. `normalize.py` surfaces these as `display_format=GATED`. Useful for spend-shape and timing analysis; less useful for creative teardowns. This is a limitation of unauthenticated scraping, not the tool.
 
 ## Cost
 
@@ -80,6 +138,7 @@ The fetcher uses Apify's first-party [Facebook Ads Library Scraper](https://apif
 | Query | Time | Cost |
 |---|---|---|
 | 560 ads (Shopify demo) | ~3 min | ~$0.80 |
+| 1,000 ads (Liquid Death demo) | ~5 min | ~$1.43 |
 | Per-1000-ad rule of thumb | ~5-8 min | ~$1.43 |
 
 ## CLI reference
@@ -131,7 +190,7 @@ After `normalize.py`, each row has:
 | `start_date`, `end_date`, `days_active` | Run dates and duration |
 | `variant_count` | How many A/B variants are collated under this ad |
 | `platforms`, `platform_count` | Pipe-joined list of Meta surfaces + count |
-| `display_format` | IMAGE / VIDEO / CAROUSEL / DCO / MULTI_IMAGES |
+| `display_format` | IMAGE / VIDEO / CAROUSEL / DCO / MULTI_IMAGES / GATED (creative hidden by Meta for unauthenticated viewers) |
 | `cta_type`, `cta_text` | Call-to-action button type and label |
 | `body_text`, `caption`, `link_description` | Ad copy |
 | `link_url` | Landing page |
